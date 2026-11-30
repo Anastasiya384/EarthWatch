@@ -40,6 +40,44 @@
             </div>
 
             <p id="status"></p>
+            <div class="ai-analysis">
+    <h2>AI analiza vremenskih podatkov</h2>
+
+    <p>
+        Z umetno inteligenco analiziraj podatke o nevihtah
+        za izbrano meteorološko postajo.
+    </p>
+
+    <label for="aiQuestion">
+        Kaj želiš izvedeti?
+    </label>
+
+    <textarea
+        id="aiQuestion"
+        placeholder="Na primer: Ali se število dni z nevihto skozi leta povečuje?"
+        rows="4"
+    ></textarea>
+
+    <button id="analyzeButton">
+        Analiziraj podatke z AI
+    </button>
+
+    <p id="aiStatus"></p>
+
+    <div id="aiResult" hidden>
+        <h3>Povzetek analize</h3>
+        <p id="aiSummary"></p>
+
+        <h3>Možni vplivi</h3>
+        <ul id="aiImpacts"></ul>
+
+        <h3>Stopnja pozornosti</h3>
+        <p id="aiAttention"></p>
+
+        <h3>Priporočila</h3>
+        <ul id="aiRecommendations"></ul>
+    </div>
+</div>
         </section>
     </main>
 

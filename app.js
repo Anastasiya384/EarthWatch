@@ -1,16 +1,24 @@
 const express = require('express');
 const fs = require("fs");
 const readline = require("readline");
-const { XMLParser, XMLBuilder } = require("fast-xml-builder");
+const { XMLParser, XMLBuilder } = require("fast-xml-parser");
 const path = require('path');
 const Px = require('px');
 const iconv = require('iconv-lite');
+require('dotenv').config();
+
+const OpenAI = require('openai');
 
 const app = express();
+const openai = new OpenAI({
+    apiKey: process.env.OPENROUTER_API_KEY,
+    baseURL: 'https://openrouter.ai/api/v1'
+});
 const PORT = 3000;
 
 // Omogočimo prikaz HTML, CSS in JS datotek iz mape public
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.json());
 
 // Funkcija za branje PC-Axis datoteke
 function preberiPx() {
@@ -82,6 +90,126 @@ app.get('/api/storm-data', (req, res) => {
 
         res.status(500).json({
             napaka: 'Napaka pri branju PC-Axis datoteke.'
+        });
+    }
+});
+
+// API za AI analizo vremenskih podatkov
+app.post('/api/ai-analysis', async (req, res) => {
+    try {
+        const { station, question } = req.body;
+
+        // Preverimo uporabniški vnos
+        if (!station || !question || !question.trim()) {
+            return res.status(400).json({
+                napaka: 'Postaja in vprašanje sta obvezna.'
+            });
+        }
+
+        // Pridobimo podatke iz PC-Axis datoteke
+        const px = preberiPx();
+
+        const postaje = px.values('METEOROLOŠKA POSTAJA');
+        const obdobja = px.values('OBDOBJE, LETO');
+        const meritve = px.values('MERITVE');
+
+        const indeksPostaje = postaje.indexOf(station);
+
+        const indeksMeritve = meritve.indexOf(
+            'Število dni z nevihto'
+        );
+
+        if (indeksPostaje === -1 || indeksMeritve === -1) {
+            return res.status(400).json({
+                napaka: 'Izbrana postaja ali meritev ne obstaja.'
+            });
+        }
+
+        // Pripravimo podatke za AI
+        const vremenskiPodatki = [];
+
+        for (const leto of obdobja) {
+            if (!/^\d{4}$/.test(leto)) {
+                continue;
+            }
+
+            const indeksLeta = obdobja.indexOf(leto);
+
+            const vrednost = px.datum([
+                indeksPostaje,
+                indeksLeta,
+                indeksMeritve
+            ]);
+
+            vremenskiPodatki.push({
+                leto: leto,
+                steviloDniZNevihto: vrednost
+            });
+        }
+
+        // Dinamično sestavimo prompt
+        const prompt = `
+            Analiziraj vremenske podatke za meteorološko postajo ${station}.
+
+            Podatki o številu dni z nevihto po letih:
+            ${JSON.stringify(vremenskiPodatki)}
+
+            Uporabnikovo vprašanje:
+            ${question}
+
+            Analizo pripravi na podlagi podanih podatkov.
+            Ne izmišljaj si podatkov, ki niso navedeni.
+            Če podatki ne omogočajo zanesljivega zaključka,
+            to jasno navedi.
+        `;
+
+       // Pošljemo prompt NVIDIA Nemotron modelu preko OpenRouter
+const odgovor = await openai.chat.completions.create({
+    model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+
+    messages: [
+        {
+            role: 'system',
+            content: `
+                Si AI analitik okoljskih podatkov aplikacije EarthWatch.
+                Odgovarjaj v slovenskem jeziku.
+
+                Vrni izključno veljaven JSON objekt.
+                Ne dodajaj Markdown oznak ali besedila zunaj JSON objekta.
+
+                JSON mora vsebovati naslednja polja:
+                - summary: string
+                - possible_impacts: array of strings
+                - attention_level: LOW, MODERATE ali HIGH
+                - recommendations: array of strings
+
+                Ne izmišljaj si vremenskih podatkov.
+            `
+        },
+        {
+            role: 'user',
+            content: prompt
+        }
+    ],
+
+    temperature: 0.2,
+    max_tokens: 1500
+});
+
+// Pridobimo vsebino odgovora
+const vsebina = odgovor.choices[0].message.content;
+
+// Pretvorimo JSON besedilo v JavaScript objekt
+const analiza = JSON.parse(vsebina);
+
+// Pošljemo analizo frontendu
+res.json(analiza);
+
+    } catch (napaka) {
+        console.error('Napaka pri AI analizi:', napaka);
+
+        res.status(500).json({
+            napaka: 'Prišlo je do napake pri AI analizi.'
         });
     }
 });

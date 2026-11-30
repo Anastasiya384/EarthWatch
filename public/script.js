@@ -119,3 +119,102 @@ stationSelect.addEventListener('change', () => {
 
 // Ob odprtju strani naložimo začetne podatke.
 naloziPodatke();
+
+// Razred za shranjevanje AI analize
+class EventAnalysis {
+    constructor(data) {
+        this.summary = data.summary;
+        this.possibleImpacts = data.possible_impacts;
+        this.attentionLevel = data.attention_level;
+        this.recommendations = data.recommendations;
+    }
+
+    static fromJSON(data) {
+        return new EventAnalysis(data);
+    }
+}
+const aiQuestion = document.getElementById('aiQuestion');
+const analyzeButton = document.getElementById('analyzeButton');
+const aiStatus = document.getElementById('aiStatus');
+const aiResult = document.getElementById('aiResult');
+
+const aiSummary = document.getElementById('aiSummary');
+const aiImpacts = document.getElementById('aiImpacts');
+const aiAttention = document.getElementById('aiAttention');
+const aiRecommendations = document.getElementById('aiRecommendations');
+
+// Pošljemo podatke na strežnik in prikažemo AI analizo
+async function analizirajPodatke() {
+    try {
+        const station = stationSelect.value;
+        const question = aiQuestion.value.trim();
+
+        if (!question) {
+            aiStatus.textContent = 'Najprej vnesi vprašanje.';
+            return;
+        }
+
+        aiStatus.textContent = 'AI analizira podatke...';
+        aiResult.hidden = true;
+        analyzeButton.disabled = true;
+
+        const odgovor = await fetch('/api/ai-analysis', {
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            body: JSON.stringify({
+                station: station,
+                question: question
+            })
+        });
+
+        const podatki = await odgovor.json();
+
+        if (!odgovor.ok) {
+            throw new Error(
+                podatki.napaka || 'Napaka pri AI analizi.'
+            );
+        }
+
+        // JSON pretvorimo v objekt razreda EventAnalysis
+        const analiza = EventAnalysis.fromJSON(podatki);
+
+        // Prikažemo rezultate
+        aiSummary.textContent = analiza.summary;
+
+        aiImpacts.innerHTML = '';
+
+        analiza.possibleImpacts.forEach(vpliv => {
+            const li = document.createElement('li');
+            li.textContent = vpliv;
+            aiImpacts.appendChild(li);
+        });
+
+        aiAttention.textContent = analiza.attentionLevel;
+
+        aiRecommendations.innerHTML = '';
+
+        analiza.recommendations.forEach(priporocilo => {
+            const li = document.createElement('li');
+            li.textContent = priporocilo;
+            aiRecommendations.appendChild(li);
+        });
+
+        aiResult.hidden = false;
+        aiStatus.textContent = 'Analiza je uspešno zaključena.';
+
+    } catch (napaka) {
+        console.error(napaka);
+
+        aiStatus.textContent = napaka.message;
+
+    } finally {
+        analyzeButton.disabled = false;
+    }
+}
+
+// Ob kliku na gumb izvedemo AI analizo
+analyzeButton.addEventListener('click', analizirajPodatke);
