@@ -129,6 +129,33 @@
                 </div>
             </div>
         </section>
+
+        <section class="pipes-panel">
+            <h2>Named Pipes – meteorološki podatki</h2>
+            <p>
+                Za poizvedbo se uporabi izbrana meteorološka postaja iz grafa.
+                Zahteva se pošlje ločenemu Named Pipes strežniku.
+            </p>
+
+            <button id="pipesRequestButton" type="button">
+                Pridobi podatke prek Named Pipes
+            </button>
+            <p id="pipesStatus" role="status"></p>
+
+            <div id="pipesResult" hidden>
+                <h3 id="pipesStationHeading"></h3>
+                <dl id="pipesSummary"></dl>
+                <h3>Letni zapisi</h3>
+                <div class="pipes-table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Leto</th><th>Dni z nevihto</th></tr>
+                        </thead>
+                        <tbody id="pipesDataRows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
 
     <footer>

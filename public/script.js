@@ -421,3 +421,91 @@ grpcStreamButton.addEventListener('click', () => {
 });
 
 loadGrpcStations();
+
+const pipesRequestButton = document.getElementById('pipesRequestButton');
+const pipesStatus = document.getElementById('pipesStatus');
+const pipesResult = document.getElementById('pipesResult');
+const pipesStationHeading = document.getElementById('pipesStationHeading');
+const pipesSummary = document.getElementById('pipesSummary');
+const pipesDataRows = document.getElementById('pipesDataRows');
+let pipesRequestVersion = 0;
+
+function clearPipesResults() {
+    pipesRequestVersion++;
+    pipesResult.hidden = true;
+    pipesStationHeading.textContent = '';
+    pipesSummary.innerHTML = '';
+    pipesDataRows.innerHTML = '';
+    pipesStatus.textContent = '';
+    pipesRequestButton.disabled = false;
+}
+
+stationSelect.addEventListener('change', clearPipesResults);
+
+pipesRequestButton.addEventListener('click', async () => {
+    const station = stationSelect.value;
+    const requestVersion = ++pipesRequestVersion;
+
+    pipesResult.hidden = true;
+    pipesSummary.innerHTML = '';
+    pipesDataRows.innerHTML = '';
+    pipesStatus.textContent = 'Čakam na odgovor Named Pipes strežnika...';
+    pipesRequestButton.disabled = true;
+
+    try {
+        const response = await fetch(
+            `/api/pipes-storm-data?station=${encodeURIComponent(station)}`
+        );
+        const data = await response.json();
+
+        if (requestVersion !== pipesRequestVersion) {
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error(data.error || 'Zahteva Named Pipes ni uspela.');
+        }
+
+        pipesStationHeading.textContent = `Postaja: ${data.station}`;
+        [
+            ['Skupno število dni z nevihto', data.totalStormDays],
+            ['Povprečno število dni z nevihto na leto', data.averageStormDaysPerYear.toFixed(2)],
+            [
+                'Leto z največ dnevi z nevihto',
+                data.highestStormYear === null
+                    ? 'Ni podatka'
+                    : `${data.highestStormYear} (${data.highestStormDays} dni)`
+            ]
+        ].forEach(([label, value]) => {
+            const term = document.createElement('dt');
+            const description = document.createElement('dd');
+            term.textContent = label;
+            description.textContent = value;
+            pipesSummary.append(term, description);
+        });
+
+        data.records.forEach(record => {
+            const row = document.createElement('tr');
+            const yearCell = document.createElement('td');
+            const daysCell = document.createElement('td');
+            yearCell.textContent = record.year;
+            daysCell.textContent = record.stormDays;
+            row.append(yearCell, daysCell);
+            pipesDataRows.appendChild(row);
+        });
+
+        pipesResult.hidden = false;
+        pipesStatus.textContent = `Prejetih ${data.records.length} letnih zapisov prek Named Pipes.`;
+    } catch (error) {
+        if (requestVersion !== pipesRequestVersion) {
+            return;
+        }
+
+        console.error('Zahteva Named Pipes ni uspela:', error);
+        pipesStatus.textContent = error.message;
+    } finally {
+        if (requestVersion === pipesRequestVersion) {
+            pipesRequestButton.disabled = false;
+        }
+    }
+});

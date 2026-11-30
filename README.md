@@ -3,9 +3,10 @@
 EarthWatch je spletna aplikacija Node.js/Express za prikaz letne statistike
 števila dni z nevihto iz podatkovne zbirke PC-Axis
 `data/vremenski_podatki.PX`. Obstoječi graf Chart.js in analiza z umetno
-inteligenco prek OpenRouterja sta še vedno na voljo. Ločena storitev gRPC v
-Node.js ponuja iste vremenske podatke, Express pa povezuje brskalnik s storitvijo
-prek JSON-a in strežniško poslanih dogodkov (Server-Sent Events, SSE).
+inteligenco prek OpenRouterja sta še vedno na voljo. Ločeni storitvi gRPC in
+Named Pipes v Node.js ponujata iste vremenske podatke; Express povezuje
+brskalnik z njima prek HTTP-ja, pri pretakanju gRPC pa prek strežniško poslanih
+dogodkov (Server-Sent Events, SSE).
 
 ## Struktura projekta
 
@@ -14,7 +15,10 @@ prek JSON-a in strežniško poslanih dogodkov (Server-Sent Events, SSE).
 - `grpc/weather.proto` – definicije RPC-storitve WeatherService in sporočil protobuf.
 - `grpc/server.js` – strežnik gRPC, ki uporablja skupni bralnik PC-Axis podatkov.
 - `grpc/client.js` – odjemalec gRPC za Node.js, ki ga uporablja most Express.
+- `pipes-server.js` – ločeni strežnik Named Pipes, ki bere PC-Axis podatke.
+- `pipes-client.js` – odjemalec Named Pipes, ki ga uporablja aplikacija Express.
 - `test/grpc.test.js` – integracijski preizkusi, ki zaženejo pravi lokalni strežnik gRPC.
+- `test/pipes.test.js` – integracijski preizkusi Named Pipes komunikacije in obravnave napak.
 - `public/index.html`, `public/script.js`, `public/style.css` – obstoječi uporabniški vmesnik z dodanim razdelkom za preizkušanje gRPC.
 - `data/vremenski_podatki.PX` – izvorna datoteka z meteorološkimi podatki.
 
@@ -93,11 +97,44 @@ Ustrezne končne točke mostu Express so `GET /api/grpc/stations`,
 `GET /api/grpc/station-summary?station=...` in
 `GET /api/grpc/storm-data/stream?station=...` (SSE).
 
+## Named Pipes
+
+Aplikacija Express deluje kot Named Pipes odjemalec, ločen proces Node.js pa
+kot strežnik. Ob vsaki zahtevi odjemalec odpre povezavo, pošlje izbrano postajo
+kot JSON, strežnik pa prek iste povezave vrne JSON z letnimi zapisi, skupnim in
+povprečnim številom dni z nevihto ter letom z največ dnevi z nevihto. Strežnik
+uporablja skupno funkcijo `getAvailableStormData` za branje dejanskih podatkov
+iz PC-Axis datoteke. Vsaka zahteva uporablja svojo povezavo, zato strežnik lahko
+zaporedoma obdela več zahtev.
+
+V prvem terminalu zaženite Named Pipes strežnik:
+
+```bash
+npm run start:pipes
+```
+
+V drugem terminalu zaženite EarthWatch:
+
+```bash
+npm start
+```
+
+Po pozivu za filtriranje XML podatkov vnesite `*` ali ime mesta. Na strani
+izberite postajo pri grafu in v razdelku **Named Pipes – meteorološki podatki**
+kliknite **Pridobi podatke prek Named Pipes**. Med čakanjem je gumb onemogočen
+in prikazano je stanje nalaganja.
+
+Na Windows sistemih strežnik posluša na `\\.\pipe\earthwatch-pipe`. Na drugih
+sistemih se uporabi Unix domena vtičnica `earthwatch-pipe.sock` v začasni mapi.
+Če strežnik ne deluje, se EarthWatch vseeno zažene; zahteva se konča s prijaznim
+sporočilom, ki uporabnika napoti na zagon `npm run start:pipes`.
+
 ## Odvisnosti in omejitve
 
 Za funkcijo gRPC sta dodani odvisnosti `@grpc/grpc-js` in
 `@grpc/proto-loader`. Aplikacija ponovno uporablja obstoječe odvisnosti,
-vključno z Expressom, `px` in `iconv-lite`.
+vključno z Expressom, `px` in `iconv-lite`. Implementacija Named Pipes uporablja
+vgrajeni modul Node.js `net` in ne dodaja odvisnosti.
 
 Izvorna zbirka vsebuje letne podatke za obdobje 2001–2014 ter večletna
 povprečja, ki niso vključena med letne zapise. Povezava gRPC uporablja

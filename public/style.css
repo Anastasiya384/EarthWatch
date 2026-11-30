@@ -88,6 +88,54 @@ main {
     margin: 4px 0 0;
 }
 
+.pipes-panel {
+    margin-top: 24px;
+    background-color: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+}
+
+.pipes-panel button {
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 6px;
+    background-color: #123b5d;
+    color: white;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+.pipes-panel button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.pipes-table-wrap {
+    overflow-x: auto;
+}
+
+.pipes-panel table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.pipes-panel th,
+.pipes-panel td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e1e7ed;
+    text-align: left;
+}
+
+.pipes-panel dt {
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.pipes-panel dd {
+    margin: 4px 0 0;
+}
+
 
 .statistics h2 {
     margin-top: 0;

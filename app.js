@@ -9,6 +9,7 @@ const {
     getStormData
 } = require('./weather-data');
 const { createWeatherGrpcClient } = require('./grpc/client');
+const { requestStormData: requestPipeStormData } = require('./pipes-client');
 
 const OpenAI = require('openai');
 
@@ -51,6 +52,36 @@ app.get('/api/storm-data', (req, res) => {
 
         res.status(500).json({
             napaka: 'Napaka pri branju PC-Axis datoteke.'
+        });
+    }
+});
+
+app.get('/api/pipes-storm-data', async (req, res) => {
+    const station = req.query.station;
+
+    if (typeof station !== 'string' || !station.trim()) {
+        return res.status(400).json({
+            error: 'Izberite meteorološko postajo.'
+        });
+    }
+
+    try {
+        const response = await requestPipeStormData(station);
+        res.json(response);
+    } catch (error) {
+        if (error.code === 'PIPE_UNAVAILABLE' || error.code === 'PIPE_TIMEOUT') {
+            return res.status(503).json({
+                error: 'Named Pipes strežnik ni dosegljiv. Zaženite ga z ukazom npm run start:pipes.'
+            });
+        }
+
+        if (error.code === 'INVALID_STATION' || error.code === 'INVALID_REQUEST') {
+            return res.status(400).json({ error: error.message });
+        }
+
+        console.error('Zahteva Named Pipes ni uspela:', error);
+        res.status(502).json({
+            error: error.message || 'Odgovora Named Pipes strežnika ni mogoče obdelati.'
         });
     }
 });

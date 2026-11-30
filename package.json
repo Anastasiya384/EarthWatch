@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node app.js",
     "start:grpc": "node grpc/server.js",
-    "test": "node --test test/grpc.test.js"
+    "start:pipes": "node pipes-server.js",
+    "test": "node --test test/grpc.test.js test/pipes.test.js"
   },
   "keywords": [],
   "author": "",
