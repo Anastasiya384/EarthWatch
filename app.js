@@ -3,9 +3,12 @@ const fs = require("fs");
 const readline = require("readline");
 const { XMLParser, XMLBuilder } = require("fast-xml-parser");
 const path = require('path');
-const Px = require('px');
-const iconv = require('iconv-lite');
 require('dotenv').config();
+const {
+    getStormDataset,
+    getStormData
+} = require('./weather-data');
+const { createWeatherGrpcClient } = require('./grpc/client');
 
 const OpenAI = require('openai');
 
@@ -14,84 +17,126 @@ const openai = new OpenAI({
     apiKey: process.env.OPENROUTER_API_KEY,
     baseURL: 'https://openrouter.ai/api/v1'
 });
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const weatherGrpcClient = createWeatherGrpcClient();
 
 // Omogočimo prikaz HTML, CSS in JS datotek iz mape public
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
-// Funkcija za branje PC-Axis datoteke
-function preberiPx() {
-    const pot = path.join(
-        __dirname,
-        'data',
-        'vremenski_podatki.px'
-    );
-
-    const datoteka = fs.readFileSync(pot);
-    const vsebina = iconv.decode(datoteka, 'windows-1250');
-
-    return new Px(vsebina);
-}
-
 // API za statistične podatke
 app.get('/api/storm-data', (req, res) => {
     try {
-        const px = preberiPx();
-
-        const postaje = px.values('METEOROLOŠKA POSTAJA');
-        const obdobja = px.values('OBDOBJE, LETO');
-        const meritve = px.values('MERITVE');
-
         const izbranaPostaja =
             req.query.station || 'Maribor, Tabor';
+        const dataset = getStormDataset(izbranaPostaja);
+        const rezultati = dataset.records.map(record => ({
+            leto: record.year,
+            steviloDniZNevihto: record.stormDays
+        }));
 
-        const indeksPostaje = postaje.indexOf(izbranaPostaja);
-
-        const indeksMeritve = meritve.indexOf(
-            'Število dni z nevihto'
-        );
-
-        if (indeksPostaje === -1 || indeksMeritve === -1) {
+        res.json({
+            postaje: dataset.stations,
+            izbranaPostaja: izbranaPostaja,
+            rezultati: rezultati
+        });
+    } catch (napaka) {
+        if (napaka.code === 'INVALID_STATION') {
             return res.status(400).json({
                 napaka: 'Izbrana postaja ali meritev ne obstaja.'
             });
         }
 
-        const rezultati = [];
-
-        for (const leto of obdobja) {
-            if (!/^\d{4}$/.test(leto)) {
-                continue;
-            }
-
-            const indeksLeta = obdobja.indexOf(leto);
-
-            const vrednost = px.datum([
-                indeksPostaje,
-                indeksLeta,
-                indeksMeritve
-            ]);
-
-            rezultati.push({
-                leto: leto,
-                steviloDniZNevihto: vrednost
-            });
-        }
-
-        res.json({
-            postaje: postaje,
-            izbranaPostaja: izbranaPostaja,
-            rezultati: rezultati
-        });
-
-    } catch (napaka) {
         console.error(napaka);
 
         res.status(500).json({
             napaka: 'Napaka pri branju PC-Axis datoteke.'
         });
     }
+});
+
+function sendGrpcError(res, error) {
+    const status = error.code === 3 ? 400 : error.code === 14 ? 503 : 502;
+    res.status(status).json({
+        napaka: error.message || 'Povezava z gRPC strežnikom ni uspela.'
+    });
+}
+
+app.get('/api/grpc/stations', async (_req, res) => {
+    try {
+        const response = await weatherGrpcClient.getStations();
+        res.json(response);
+    } catch (error) {
+        console.error('gRPC GetStations ni uspel:', error);
+        sendGrpcError(res, error);
+    }
+});
+
+app.get('/api/grpc/storm-data', async (req, res) => {
+    try {
+        const response = await weatherGrpcClient.getStormData(req.query.station || '');
+        res.json(response);
+    } catch (error) {
+        console.error('gRPC GetStormData ni uspel:', error);
+        sendGrpcError(res, error);
+    }
+});
+
+app.get('/api/grpc/station-summary', async (req, res) => {
+    try {
+        const response = await weatherGrpcClient.getStationSummary(
+            req.query.station || ''
+        );
+        res.json(response);
+    } catch (error) {
+        console.error('gRPC GetStationSummary ni uspel:', error);
+        sendGrpcError(res, error);
+    }
+});
+
+app.get('/api/grpc/storm-data/stream', (req, res) => {
+    const station = req.query.station || '';
+
+    res.status(200).set({
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no'
+    });
+    res.flushHeaders();
+
+    const sendEvent = (name, data) => {
+        if (!res.writableEnded) {
+            res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+        }
+    };
+
+    let stream;
+    try {
+        stream = weatherGrpcClient.streamStormData(station);
+    } catch (error) {
+        console.error('gRPC StreamStormData ni uspel:', error);
+        sendEvent('stream-error', { message: error.message });
+        res.end();
+        return;
+    }
+
+    stream.on('data', record => sendEvent('record', record));
+    stream.once('end', () => {
+        sendEvent('complete', {});
+        res.end();
+    });
+    stream.once('error', error => {
+        console.error('gRPC StreamStormData ni uspel:', error);
+        sendEvent('stream-error', { message: error.message });
+        res.end();
+    });
+
+    res.once('close', () => {
+        if (!res.writableEnded) {
+            stream.cancel();
+        }
+    });
 });
 
 // API za AI analizo vremenskih podatkov
@@ -106,46 +151,10 @@ app.post('/api/ai-analysis', async (req, res) => {
             });
         }
 
-        // Pridobimo podatke iz PC-Axis datoteke
-        const px = preberiPx();
-
-        const postaje = px.values('METEOROLOŠKA POSTAJA');
-        const obdobja = px.values('OBDOBJE, LETO');
-        const meritve = px.values('MERITVE');
-
-        const indeksPostaje = postaje.indexOf(station);
-
-        const indeksMeritve = meritve.indexOf(
-            'Število dni z nevihto'
-        );
-
-        if (indeksPostaje === -1 || indeksMeritve === -1) {
-            return res.status(400).json({
-                napaka: 'Izbrana postaja ali meritev ne obstaja.'
-            });
-        }
-
-        // Pripravimo podatke za AI
-        const vremenskiPodatki = [];
-
-        for (const leto of obdobja) {
-            if (!/^\d{4}$/.test(leto)) {
-                continue;
-            }
-
-            const indeksLeta = obdobja.indexOf(leto);
-
-            const vrednost = px.datum([
-                indeksPostaje,
-                indeksLeta,
-                indeksMeritve
-            ]);
-
-            vremenskiPodatki.push({
-                leto: leto,
-                steviloDniZNevihto: vrednost
-            });
-        }
+        const vremenskiPodatki = getStormData(station).map(record => ({
+            leto: record.year,
+            steviloDniZNevihto: record.stormDays
+        }));
 
         // Dinamično sestavimo prompt
         const prompt = `
@@ -206,6 +215,12 @@ const analiza = JSON.parse(vsebina);
 res.json(analiza);
 
     } catch (napaka) {
+        if (napaka.code === 'INVALID_STATION') {
+            return res.status(400).json({
+                napaka: 'Izbrana postaja ali meritev ne obstaja.'
+            });
+        }
+
         console.error('Napaka pri AI analizi:', napaka);
 
         res.status(500).json({

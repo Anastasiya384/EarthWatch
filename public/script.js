@@ -218,3 +218,206 @@ async function analizirajPodatke() {
 
 // Ob kliku na gumb izvedemo AI analizo
 analyzeButton.addEventListener('click', analizirajPodatke);
+
+const grpcStationSelect = document.getElementById('grpcStationSelect');
+const grpcStatus = document.getElementById('grpcStatus');
+const grpcDataButton = document.getElementById('grpcDataButton');
+const grpcSummaryButton = document.getElementById('grpcSummaryButton');
+const grpcStreamButton = document.getElementById('grpcStreamButton');
+const grpcDataResult = document.getElementById('grpcDataResult');
+const grpcSummaryResult = document.getElementById('grpcSummaryResult');
+const grpcStreamResult = document.getElementById('grpcStreamResult');
+const grpcDataRows = document.getElementById('grpcDataRows');
+const grpcSummaryValues = document.getElementById('grpcSummaryValues');
+const grpcStreamRows = document.getElementById('grpcStreamRows');
+let grpcEventSource = null;
+let grpcStationVersion = 0;
+
+async function grpcFetch(url) {
+    const response = await fetch(url);
+    const payload = await response.json();
+
+    if (!response.ok) {
+        throw new Error(payload.napaka || 'gRPC zahteva ni uspela.');
+    }
+
+    return payload;
+}
+
+async function loadGrpcStations() {
+    try {
+        const response = await grpcFetch('/api/grpc/stations');
+        grpcStationSelect.innerHTML = '';
+
+        response.stations.forEach(station => {
+            const option = document.createElement('option');
+            option.value = station;
+            option.textContent = station;
+            grpcStationSelect.appendChild(option);
+        });
+
+        grpcStatus.textContent = 'gRPC storitev je pripravljena.';
+    } catch (error) {
+        console.error(error);
+        grpcStationSelect.innerHTML = '<option value="">Postaj ni mogoče naložiti</option>';
+        grpcStatus.textContent = `Napaka pri povezavi z gRPC storitvijo: ${error.message}`;
+    }
+}
+
+function appendGrpcRecord(target, record) {
+    const row = document.createElement('tr');
+    const yearCell = document.createElement('td');
+    const daysCell = document.createElement('td');
+    yearCell.textContent = record.year;
+    daysCell.textContent = record.stormDays;
+    row.append(yearCell, daysCell);
+    target.appendChild(row);
+}
+
+function clearGrpcResults() {
+    grpcStationVersion++;
+
+    if (grpcEventSource) {
+        grpcEventSource.close();
+        grpcEventSource = null;
+    }
+
+    grpcStreamButton.disabled = false;
+    grpcDataRows.innerHTML = '';
+    grpcSummaryValues.innerHTML = '';
+    grpcStreamRows.innerHTML = '';
+    grpcDataResult.hidden = true;
+    grpcSummaryResult.hidden = true;
+    grpcStreamResult.hidden = true;
+    grpcStatus.textContent = 'Postaja je bila spremenjena. Izberite prikaz podatkov.';
+}
+
+grpcStationSelect.addEventListener('change', clearGrpcResults);
+
+grpcDataButton.addEventListener('click', async () => {
+    const station = grpcStationSelect.value;
+    const stationVersion = grpcStationVersion;
+    grpcStatus.textContent = 'Pridobivanje letnih podatkov prek gRPC...';
+    grpcDataResult.hidden = true;
+
+    try {
+        const response = await grpcFetch(
+            `/api/grpc/storm-data?station=${encodeURIComponent(station)}`
+        );
+        if (stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        grpcDataRows.innerHTML = '';
+        response.records.forEach(record => appendGrpcRecord(grpcDataRows, record));
+        grpcDataResult.hidden = false;
+        grpcStatus.textContent = `Prejetih ${response.records.length} zapisov za ${response.station}.`;
+    } catch (error) {
+        if (stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        console.error(error);
+        grpcStatus.textContent = `Napaka pri pridobivanju podatkov: ${error.message}`;
+    }
+});
+
+grpcSummaryButton.addEventListener('click', async () => {
+    const station = grpcStationSelect.value;
+    const stationVersion = grpcStationVersion;
+    grpcStatus.textContent = 'Izračun povzetka prek gRPC...';
+    grpcSummaryResult.hidden = true;
+
+    try {
+        const summary = await grpcFetch(
+            `/api/grpc/station-summary?station=${encodeURIComponent(station)}`
+        );
+        if (stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        grpcSummaryValues.innerHTML = '';
+        [
+            ['Postaja', summary.station],
+            ['Število let z razpoložljivim zapisom', summary.recordsCount],
+            ['Skupno število dni z nevihto', summary.totalStormDays],
+            ['Povprečje dni z nevihto na leto', summary.averageStormDaysPerYear.toFixed(2)],
+            ['Obdobje', `${summary.startYear}–${summary.endYear}`]
+        ].forEach(([label, value]) => {
+            const term = document.createElement('dt');
+            const description = document.createElement('dd');
+            term.textContent = label;
+            description.textContent = value;
+            grpcSummaryValues.append(term, description);
+        });
+        grpcSummaryResult.hidden = false;
+        grpcStatus.textContent = `Povzetek za ${summary.station} je pripravljen.`;
+    } catch (error) {
+        if (stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        console.error(error);
+        grpcStatus.textContent = `Napaka pri izračunu povzetka: ${error.message}`;
+    }
+});
+
+grpcStreamButton.addEventListener('click', () => {
+    if (grpcEventSource) {
+        grpcEventSource.close();
+    }
+
+    const station = grpcStationSelect.value;
+    const stationVersion = grpcStationVersion;
+    const stream = new EventSource(
+        `/api/grpc/storm-data/stream?station=${encodeURIComponent(station)}`
+    );
+    grpcEventSource = stream;
+    grpcStreamRows.innerHTML = '';
+    grpcStreamResult.hidden = false;
+    grpcStreamButton.disabled = true;
+    grpcStatus.textContent = 'Pretakanje zapisov iz gRPC strežnika poteka...';
+
+    stream.addEventListener('record', event => {
+        if (stream !== grpcEventSource || stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        appendGrpcRecord(grpcStreamRows, JSON.parse(event.data));
+        grpcStatus.textContent = `Pretakanje poteka; prejetih zapisov: ${grpcStreamRows.rows.length}.`;
+    });
+
+    stream.addEventListener('complete', () => {
+        if (stream !== grpcEventSource || stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        grpcStatus.textContent = `Pretakanje zaključeno; prejetih zapisov: ${grpcStreamRows.rows.length}.`;
+        stream.close();
+        grpcEventSource = null;
+        grpcStreamButton.disabled = false;
+    });
+
+    stream.addEventListener('stream-error', event => {
+        if (stream !== grpcEventSource || stationVersion !== grpcStationVersion) {
+            return;
+        }
+
+        const payload = JSON.parse(event.data);
+        grpcStatus.textContent = `Pretakanje ni uspelo: ${payload.message}`;
+        stream.close();
+        grpcEventSource = null;
+        grpcStreamButton.disabled = false;
+    });
+
+    stream.addEventListener('error', () => {
+        if (stream === grpcEventSource && stationVersion === grpcStationVersion) {
+            grpcStatus.textContent = 'Povezava za pretakanje je bila prekinjena.';
+            stream.close();
+            grpcEventSource = null;
+            grpcStreamButton.disabled = false;
+        }
+    });
+});
+
+loadGrpcStations();

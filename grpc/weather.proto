@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package earthwatch.weather;
+
+service WeatherService {
+  rpc GetStations (GetStationsRequest) returns (GetStationsResponse);
+  rpc GetStormData (GetStormDataRequest) returns (GetStormDataResponse);
+  rpc GetStationSummary (GetStationSummaryRequest) returns (GetStationSummaryResponse);
+  rpc StreamStormData (StreamStormDataRequest) returns (stream AnnualStormData);
+}
+
+message GetStationsRequest {}
+
+message GetStationsResponse {
+  repeated string stations = 1;
+}
+
+message GetStormDataRequest {
+  string station = 1;
+}
+
+message GetStormDataResponse {
+  string station = 1;
+  repeated AnnualStormData records = 2;
+}
+
+message GetStationSummaryRequest {
+  string station = 1;
+}
+
+message GetStationSummaryResponse {
+  string station = 1;
+  int32 records_count = 2;
+  int32 total_storm_days = 3;
+  double average_storm_days_per_year = 4;
+  int32 start_year = 5;
+  int32 end_year = 6;
+}
+
+message StreamStormDataRequest {
+  string station = 1;
+}
+
+message AnnualStormData {
+  int32 year = 1;
+  double storm_days = 2;
+}

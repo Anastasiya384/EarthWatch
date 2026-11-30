@@ -79,6 +79,56 @@
     </div>
 </div>
         </section>
+
+        <section class="grpc-panel">
+            <h2>gRPC meteorološki podatki</h2>
+            <p>
+                Podatki se pridobijo iz PC-Axis datoteke prek WeatherService
+                gRPC strežnika.
+            </p>
+
+            <label for="grpcStationSelect">Izberi meteorološko postajo:</label>
+            <select id="grpcStationSelect">
+                <option value="">Nalaganje postaj...</option>
+            </select>
+
+            <div class="grpc-actions">
+                <button id="grpcDataButton" type="button">Pridobi letne podatke</button>
+                <button id="grpcSummaryButton" type="button">Pridobi povzetek</button>
+                <button id="grpcStreamButton" type="button">Začni pretakanje</button>
+            </div>
+
+            <p id="grpcStatus" role="status">Povezovanje z gRPC storitvijo...</p>
+
+            <div id="grpcDataResult" hidden>
+                <h3>Letno število dni z nevihto</h3>
+                <div class="grpc-table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Leto</th><th>Dni z nevihto</th></tr>
+                        </thead>
+                        <tbody id="grpcDataRows"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="grpcSummaryResult" hidden>
+                <h3>Povzetek postaje</h3>
+                <dl id="grpcSummaryValues"></dl>
+            </div>
+
+            <div id="grpcStreamResult" hidden>
+                <h3>Prejeti zapisi (v živo)</h3>
+                <div class="grpc-table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Leto</th><th>Dni z nevihto</th></tr>
+                        </thead>
+                        <tbody id="grpcStreamRows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
     </main>
 
     <footer>

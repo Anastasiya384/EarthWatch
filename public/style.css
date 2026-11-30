@@ -33,6 +33,61 @@ main {
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
 }
 
+.grpc-panel {
+    margin-top: 24px;
+    background-color: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+}
+
+.grpc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.grpc-actions button {
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 6px;
+    background-color: #123b5d;
+    color: white;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+.grpc-actions button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.grpc-table-wrap {
+    overflow-x: auto;
+}
+
+.grpc-panel table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.grpc-panel th,
+.grpc-panel td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e1e7ed;
+    text-align: left;
+}
+
+.grpc-panel dt {
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.grpc-panel dd {
+    margin: 4px 0 0;
+}
+
 
 .statistics h2 {
     margin-top: 0;
